@@ -1,0 +1,62 @@
+[project]
+name = "mali-musavir-mcp"
+version = "0.1.0"
+description = "MCP Server for Turkish Financial Advisory - Mali Müşavirlik Araçları"
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+authors = [{name = "İshak Hedeoğlu", email = "ishakhedevi@gmail.com"}]
+keywords = [
+    "mcp", "turkish-finance", "mali-musavir", "accounting", "vergi",
+    "sgk", "resmi-gazete", "mevzuat", "gib", "turmob", "ismmmo",
+    "tax", "accounting", "turkey", "financial-advisor"
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Financial and Accounting Industry",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: Office/Business :: Financial",
+    "Operating System :: OS Independent",
+]
+urls = {Homepage = "https://github.com/ishakhedevi/mali-musavir-mcp", Issues = "https://github.com/ishakhedevi/mali-musavir-mcp/issues"}
+dependencies = [
+    "beautifulsoup4>=4.12.0",
+    "httpx>=0.28.1",
+    "pydantic>=2.11.0",
+    "fastmcp>=2.3.0",
+    "pypdf>=5.0.0",
+    "feedparser>=6.0.0",
+    "python-dateutil>=2.9.0",
+    "lxml>=5.0.0",
+]
+
+[project.optional-dependencies]
+asgi = [
+    "uvicorn[standard]>=0.30.0",
+    "starlette>=0.37.0",
+]
+api = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+]
+production = [
+    "gunicorn>=22.0.0",
+    "uvicorn[standard]>=0.30.0",
+]
+
+[project.scripts]
+mali-musavir-mcp = "mcp_server_main:main"
+
+[tool.setuptools]
+py-modules = ["mcp_server_main", "asgi_app"]
+
+[tool.setuptools.packages.find]
+include = ["*_module"]
+
+[build-system]
+requires = ["setuptools>=65.0", "wheel"]
+build-backend = "setuptools.build_meta"
