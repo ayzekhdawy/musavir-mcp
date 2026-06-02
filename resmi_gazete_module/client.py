@@ -78,16 +78,16 @@ class ResmiGazeteClient:
         if target_date is None:
             target_date = date.today()
 
-        # Resmi Gazete URL formatı: /eskiler/YYYY/Ay/Gün/
-        date_path = target_date.strftime("%Y/%m/%d")
-        url = f"/eskiler/{date_path}/"
+        # Resmi Gazete URL formatı: /DD.MM.YYYY (ör: /02.06.2026)
+        date_path = target_date.strftime("%d.%m.%Y")
+        url = f"/{date_path}"
 
         try:
             response = await self.http_client.get(url)
             response.raise_for_status()
 
             soup = BeautifulSoup(response.text, "html.parser")
-            bultens = self._parse_bulletin_page(soup, target_date)
+            bultens = self._parse_daily_page(soup, target_date)
 
             logger.info(
                 f"Resmi Gazete bültenleri alındı: {target_date} - {len(bultens)} belge"
@@ -95,7 +95,7 @@ class ResmiGazeteClient:
             return bultens
 
         except httpx.HTTPStatusError as e:
-            if e.response.status_code == 404:
+            if e.response.status_code in (404, 403):
                 logger.warning(f"Resmi Gazete bulunamadı: {target_date}")
                 return []
             raise
@@ -207,37 +207,62 @@ class ResmiGazeteClient:
 
         return all_bultens
 
-    def _parse_bulletin_page(
+    def _parse_daily_page(
         self, soup: BeautifulSoup, gazete_date: date
     ) -> list[ResmiGazeteBulten]:
-        """Bülten sayfasını parse eder."""
+        """Günlük Resmi Gazete sayfasını parse eder.
+
+        Resmi Gazete sayfası URL formatı: /DD.MM.YYYY
+        Belge linkleri formatı: /eskiler/YYYY/MM/YYYYMMDD-N.htm
+        """
         bultens = []
 
-        # Resmi Gazete HTML yapısına göre tablo satırlarını bul
-        rows = soup.select("table tbody tr, .list-group-item, .belge-item")
+        # Resmi Gazete sayfasındaki tüm belge linklerini bul
+        # Format: /eskiler/YYYY/MM/YYYYMMDD-N.htm veya .pdf
+        date_str = gazete_date.strftime("%Y%m%d")
+        all_links = soup.select("a[href]")
 
-        for row in rows:
+        for link in all_links:
             try:
-                link = row.select_one("a")
-                if not link:
+                href = link.get("href", "")
+                if not href:
+                    continue
+
+                # Sadece /eskiler/ ile başlayan belge linklerini filtrele
+                if "/eskiler/" not in href:
+                    continue
+
+                # Tarih formatını kontrol et (YYYYMMDD)
+                if date_str not in href:
                     continue
 
                 baslik = link.get_text(strip=True)
-                href = link.get("href", "")
-
-                # Belge türünü ve kurumu çıkarma
-                belge_turu = ""
-                kurum = ""
-                type_cell = row.select_one("td:nth-child(2)")
-                if type_cell:
-                    belge_turu = type_cell.get_text(strip=True)
-                org_cell = row.select_one("td:nth-child(3)")
-                if org_cell:
-                    kurum = org_cell.get_text(strip=True)
+                if not baslik or len(baslik) < 5:
+                    continue
 
                 # Tam URL oluştur
-                if href and not href.startswith("http"):
-                    href = f"{self.BASE_URL}{href}"
+                if href.startswith("/"):
+                    full_url = f"{self.BASE_URL}{href}"
+                elif not href.startswith("http"):
+                    full_url = f"{self.BASE_URL}/{href}"
+                else:
+                    full_url = href
+
+                # Belge türünü sayfa yapısından çıkarma
+                # Resmi Gazete sayfasında bölümler: YÖNETMELİK, KANUN, TEBLİĞ, vb.
+                belge_turu = ""
+                parent = link.parent
+                if parent:
+                    # Üst bölüm başlığından türü bul
+                    section_headers = [
+                        "KANUN", "KARARNAME", "YÖNETMELİK", "TEBLİĞ",
+                        "SİRKÜLER", "GENELGE", "DUYURU", "KURUL KARARI",
+                    ]
+                    parent_text = parent.get_text(strip=True).upper()
+                    for h in section_headers:
+                        if h in parent_text:
+                            belge_turu = h.title()
+                            break
 
                 bultens.append(
                     ResmiGazeteBulten(
@@ -245,13 +270,59 @@ class ResmiGazeteClient:
                         sayi=str(gazete_date.strftime("%Y%m%d")),
                         tarihi=gazete_date,
                         belge_turu=belge_turu,
-                        kurum=kurum,
-                        detay_url=href or None,
+                        kurum="",
+                        detay_url=full_url,
                     )
                 )
             except Exception as e:
                 logger.warning(f"Bülten parse hatası: {e}")
                 continue
+
+        # Link bulunamazsa, sayfanın genel yapısını parse et
+        if not bultens:
+            # Alternatif: Sayfanın bölümlerini bul
+            sections = soup.select(".section-title, h2, h3")
+            current_turu = ""
+
+            for section in sections:
+                section_text = section.get_text(strip=True).upper()
+                section_headers = {
+                    "YÖNETMELİK": "Yönetmelik",
+                    "KANUN": "Kanun",
+                    "KARARNAME": "Kararname",
+                    "TEBLİĞ": "Tebliğ",
+                    "SİRKÜLER": "Sirküler",
+                    "GENELGE": "Genelge",
+                    "KURUL KARARI": "Kurul Kararı",
+                }
+                for key, val in section_headers.items():
+                    if key in section_text:
+                        current_turu = val
+                        break
+
+                # Bölüm altındaki linkleri bul
+                next_sibling = section.find_next_sibling()
+                while next_sibling and next_sibling.name not in ("h2", "h3", "h4"):
+                    if next_sibling.name == "a":
+                        baslik = next_sibling.get_text(strip=True)
+                        href = next_sibling.get("href", "")
+                        if baslik and href:
+                            if href.startswith("/"):
+                                full_url = f"{self.BASE_URL}{href}"
+                            else:
+                                full_url = href
+
+                            bultens.append(
+                                ResmiGazeteBulten(
+                                    baslik=baslik,
+                                    sayi=str(gazete_date.strftime("%Y%m%d")),
+                                    tarihi=gazete_date,
+                                    belge_turu=current_turu,
+                                    kurum="",
+                                    detay_url=full_url,
+                                )
+                            )
+                    next_sibling = next_sibling.find_next_sibling()
 
         return bultens
 
