@@ -13,10 +13,13 @@ RUN apt-get update && \
 
 # Python bağımlılıkları
 COPY pyproject.toml .
-RUN pip install --no-cache-dir .
+RUN pip install --no-cache-dir ".[production]"
 
 # Uygulama dosyaları
 COPY . .
+
+# Railway PORT environment variable
+ENV PORT=8080
 
 # Portu aç
 EXPOSE 8080
@@ -25,5 +28,5 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')" || exit 1
 
-# Sunucuyu başlat
-CMD ["python", "mcp_server_main.py"]
+# Sunucuyu SSE modunda başlat
+CMD ["python", "server.py"]

@@ -22,7 +22,7 @@ classifiers = [
     "Topic :: Office/Business :: Financial",
     "Operating System :: OS Independent",
 ]
-urls = {Homepage = "https://github.com/ishakhedevi/mali-musavir-mcp", Issues = "https://github.com/ishakhedevi/mali-musavir-mcp/issues"}
+urls = {Homepage = "https://github.com/ayzekhdawy/musavir-mcp", Issues = "https://github.com/ayzekhdawy/musavir-mcp/issues"}
 dependencies = [
     "beautifulsoup4>=4.12.0",
     "httpx>=0.28.1",
@@ -51,8 +51,12 @@ production = [
 [project.scripts]
 mali-musavir-mcp = "mcp_server_main:main"
 
+[project.scripts]
+mali-musavir-mcp = "mcp_server_main:main"
+mali-musavir-mcp-server = "server:main"
+
 [tool.setuptools]
-py-modules = ["mcp_server_main", "asgi_app"]
+py-modules = ["mcp_server_main", "asgi_app", "server"]
 
 [tool.setuptools.packages.find]
 include = ["*_module"]
